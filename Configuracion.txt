@@ -1,0 +1,76 @@
++++++++++++++++ L2TP (Cliente L2TP Windows o Linux) +++++++++++++++++++
+
+============= R1 =================
+
+en
+conf t
+
+crypto isakmp policy 10
+encryption aes 256
+hash sha
+authentication pre-share
+group 2
+exit
+
+crypto isakmp policy 20
+encryption 3des
+hash sha
+authentication pre-share
+group 2
+exit
+
+crypto isakmp policy 30
+encryption aes
+hash sha
+authentication pre-share
+group 2
+exit
+
+! Clave compartida global (Pre-Shared Key) para los clientes remotos
+crypto isakmp key CiscoRemote123 address 0.0.0.0 0.0.0.0
+
+crypto ipsec transform-set TS_L2TP esp-aes esp-sha-hmac
+mode transport
+exit
+
+! Como no sabemos desde qué IP pública se conectará el usuario, usamos un mapa dinámico
+crypto dynamic-map MAP_DINAMICO 10
+set transform-set TS_L2TP
+exit
+
+! Enlazamos el mapa dinámico al Crypto Map principal
+crypto map MAP_REMOTO 10 ipsec-isakmp dynamic MAP_DINAMICO
+
+! Aplicamos el guardaespaldas en la interfaz WAN (hacia el ISP)
+interface Ethernet0/0
+crypto map MAP_REMOTO
+exit
+
+! Habilitar VPDN (Virtual Private Dialup Network)
+vpdn enable
+
+! Configurar el grupo L2TP para aceptar conexiones entrantes
+vpdn-group L2TP-SERVER
+accept-dialin
+protocol l2tp
+virtual-template 1
+exit
+local name LNS
+! Evita bloqueos por peticiones de contraseñas obsoletas en la capa del túnel
+no l2tp tunnel authentication
+exit
+
+! Crear el banco de IPs privadas que se le asignarán a los clientes
+ip local pool POOL_REMOTO 192.133.10.200 192.133.10.220
+
+! Base de datos local: Usuario y Contraseña para el cliente de red
+username user_itla password CiscoVPN123
+
+interface Virtual-Template 1
+ip unnumbered Ethernet0/1
+peer default ip address pool POOL_REMOTO
+! Aceptamos MS-CHAPv2 (estándar en escritorios modernos), CHAP y PAP
+ppp authentication ms-chap-v2 chap pap
+exit
+
+end
